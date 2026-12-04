@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BTC 15-minute fair value (live)</title>
+<style>
+:root{--bg:#f3f5f4;--surface:#fff;--ink:#14201b;--muted:#5d6b64;--line:#d5dcd8;--accent:#0d6b57;--good:#0d7a4a;--bad:#b3362b;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1d1e21;--surface:#27282c;--ink:#ececee;--muted:#a2a4aa;--line:#3f4147;--accent:#b69cf5;--good:#58d08f;--bad:#ff7d6e;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1d1e21;--surface:#27282c;--ink:#ececee;--muted:#a2a4aa;--line:#3f4147;--accent:#b69cf5;--good:#58d08f;--bad:#ff7d6e;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*:before,*:after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,"Iowan Old Style",serif}
+main{max-width:760px;margin:0 auto;padding:28px 18px 48px}
+h1{font-size:1.7rem;margin:0 0 4px;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:0 0 22px;max-width:60ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+label{display:block;font:600 .85rem/1.3 system-ui,sans-serif;margin-bottom:4px}
+label small{display:block;font-weight:400;color:var(--muted);margin-top:2px}
+input,select{width:100%;padding:10px;font:1rem system-ui,sans-serif;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:6px}
+input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.result{margin-top:26px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:20px}
+.big{font-size:3.2rem;line-height:1;font-weight:700;color:var(--accent);letter-spacing:-.02em}
+.big span{font-size:1rem;color:var(--muted);font-weight:400;letter-spacing:0;margin-left:8px;font-family:system-ui,sans-serif}
+.rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:18px}
+.rows div{border-top:1px solid var(--line);padding-top:8px}
+.rows b{display:block;font:700 1.25rem system-ui,sans-serif}
+.rows span{font:.8rem system-ui,sans-serif;color:var(--muted)}
+.verdict{margin-top:16px;padding:12px;border-radius:6px;border:1px solid var(--line);font-family:system-ui,sans-serif}
+.good{color:var(--good)}.bad{color:var(--bad)}
+.scroll{overflow-x:auto;margin-top:18px}
+table{border-collapse:collapse;width:100%;font:.9rem system-ui,sans-serif}
+th,td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+p.note{font:.82rem/1.5 system-ui,sans-serif;color:var(--muted);margin-top:22px;max-width:70ch}
+.st{display:block;margin-top:3px;font:.8rem system-ui,sans-serif;color:var(--muted)}
+.result{margin-top:0;margin-bottom:26px}
+@media (min-width:980px){
+  main{max-width:1500px;padding:16px 28px 24px}
+  .sub{margin-bottom:12px}
+  .cols{display:grid;grid-template-columns:minmax(420px,5fr) minmax(480px,6fr);gap:28px;align-items:start}
+  .result{margin-bottom:0}
+  h2{margin-top:18px !important}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>BTC 15-minute fair value</h1>
+<p class="sub">Estimates the chance BTC finishes above your strike, then compares it with the market’s price to find your edge after fees.</p>
+
+<div class="cols"><div class="colL">
+<div class="result" aria-live="polite">
+  <div class="big" id="p">–<span>chance BTC finishes above strike</span></div>
+  <div style="max-width:340px;margin:14px auto 0;text-align:center">
+    <svg id="gauge" viewBox="-16 -16 232 142" role="img" aria-label="Edge gauge, left favors No, right favors Yes" style="width:100%;display:block"></svg>
+    <div id="gaugeTxt" style="font:.9rem system-ui,sans-serif;color:var(--muted)">–</div>
+  </div>
+  <div class="rows">
+    <div><b id="move">–</b><span>1 standard deviation move</span></div>
+    <div><b id="z">–</b><span>Distance to strike (USD, + = above strike)</span></div>
+    <div><b id="edge">–</b><span>Edge vs. market price</span></div>
+    <div><b id="ev">–</b><span>Expected value per $1 staked</span></div>
+    <div><b id="kelly">–</b><span>Quarter-Kelly stake</span></div>
+  </div>
+  <div class="verdict" id="verdict"></div>
+  <div class="scroll"><table id="sens"></table></div>
+</div>
+
+</div>
+<div class="colR">
+<div style="margin-bottom:16px"><label style="display:flex;gap:8px;align-items:center"><input id="live" type="checkbox" checked style="width:auto"> Auto-fill every second</label>
+<small class="st" id="liveMsg"></small><small class="st" id="autoMsg"></small><small class="st" id="mktMsg"></small>
+<small class="st" id="manMsg"></small><button id="resume" hidden style="margin-top:6px;padding:6px 10px;font:.85rem system-ui,sans-serif">Resume auto-fill</button></div>
+
+<div style="margin-bottom:16px"><label for="paste">Paste live price<small>Copy a price from any exchange and paste it here. It fills in the current BTC price below.</small></label><input id="paste" type="text" inputmode="decimal" placeholder="e.g. $97,250.50" autocomplete="off"><small id="pasteMsg" style="display:block;margin-top:4px;font:.8rem system-ui,sans-serif;color:var(--muted)"></small></div>
+
+<div class="grid">
+  <div><label for="spot">Current BTC price ($)</label><input id="spot" type="number" step="any" value="97250"></div>
+  <div><label for="strike">Strike / price to beat ($)</label><input id="strike" type="number" step="any" value="97200"></div>
+  <div><label for="mins">Minutes left</label><input id="mins" type="number" step="any" min="0" value="6"></div>
+  <div><label for="vol">Volatility<small>Annualized %. BTC is often 35–70%.</small></label><input id="vol" type="number" step="any" value="50"></div>
+  <div><label for="mkt">Market price of Yes (¢)<small>Best Yes ask on the order book Coinbase’s app trades against.</small></label><input id="mkt" type="number" step="any" min="1" max="99" value="55"></div>
+  <div><label for="fee">Fee on winnings (%)<small>Saved on this device.</small></label><input id="fee" type="number" step="any" min="0" value="2"></div>
+  <div><label for="tail">Tail adjustment<small>Shrinks the estimate toward 50%.</small></label>
+    <select id="tail"><option value="1">None</option><option value="0.9" selected>Mild (10%)</option><option value="0.75">Strong (25%)</option></select></div>
+  <div><label for="bank">Bankroll ($)</label><input id="bank" type="number" step="any" value="1000"></div>
+</div>
+
+<h2 style="font:700 1.05rem system-ui,sans-serif;margin:30px 0 6px">Scorecard</h2>
+<p class="note" id="scoreNote" style="margin-top:0"></p>
+<div class="scroll"><table id="score"></table></div>
+<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+  <button id="exportLog" style="padding:6px 10px;font:.85rem system-ui,sans-serif">Export log (CSV)</button>
+  <button id="importLog" style="padding:6px 10px;font:.85rem system-ui,sans-serif">Import log</button>
+  <button id="clearLog" style="padding:6px 10px;font:.85rem system-ui,sans-serif">Clear log</button>
+  <input id="importFile" type="file" accept=".csv,text/csv" hidden>
+</div>
+<small class="st" id="logMsg"></small>
+
+</div></div>
+
+<p class="note">Model: zero-drift price moves scaled by the volatility you enter, adjusted for settlement on the average of the final 60 seconds of CF Benchmarks’ BRTI (ties go to Yes). The auto-filled price is an average of several exchanges, which approximates but is not the BRTI. The most useful input is recent realized volatility (for example, the standard deviation of 1-minute returns × √525,600). If the implied edge looks huge, your volatility or price input is more likely wrong than the market. This is a rough estimate, not financial advice.</p>
+</main>
+<script>
+function cdf(x){var t=1/(1+0.2316419*Math.abs(x)),d=0.3989423*Math.exp(-x*x/2),
+p=d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return x>0?1-p:p}
+function prob(S,K,m,vol){
+  if(m<=0)return S>=K?1:0;
+  var te=m>=1?(m-1)+1/3:m*m*m/3;
+  var sg=vol*Math.sqrt(te/525600);
+  return cdf((Math.log(S/K)-sg*sg/2)/sg);
+}
+function $(i){return document.getElementById(i)}
+function pct(x,d){return (x*100).toFixed(d==null?1:d)+"%"}
+function money(x){return (x<0?"-$":"$")+Math.abs(x).toFixed(2)}
+function calc(){
+  var S=+$("spot").value,K=+$("strike").value,m=+$("mins").value,v=+$("vol").value/100,
+      mk=+$("mkt").value/100,fee=+$("fee").value/100,sh=+$("tail").value,bank=+$("bank").value;
+  if(!(S>0&&K>0&&v>0&&mk>0&&mk<1)){$("verdict").textContent="Enter a price, strike, volatility and a market price between 1 and 99¢.";return}
+  var raw=prob(S,K,m,v),q=0.5+(raw-0.5)*sh;lastQ=q;
+  $("p").firstChild.nodeValue=pct(q);
+  var pc=q*100;$("p").style.color=pc>=75?"#58d08f":pc>=50?"#f2d14b":pc>=25?"#ff9f43":"#ff6b6b";
+  var sd=S*v*Math.sqrt(Math.max(m,0)/525600);
+  $("move").textContent="±$"+sd.toFixed(0);
+  var dd=S-K;$("z").textContent=(dd<0?"-$":"+$")+Math.abs(dd).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+  // choose better side
+  var yesEV=q*(1-mk)*(1-fee)-(1-q)*mk, noEV=(1-q)*mk*(1-fee)-q*(1-mk);
+  var side=yesEV>=noEV?"Yes":"No", ev=Math.max(yesEV,noEV);
+  var qs=side==="Yes"?q:1-q, ps=side==="Yes"?mk:1-mk;
+  var edge=qs-ps;
+  $("edge").textContent=(edge>=0?"+":"")+pct(edge)+" ("+side+")";
+  setGauge((q-mk)*100);
+  $("ev").textContent=(ev>=0?"+":"")+money(ev).replace("$","$");
+  var b=(1-ps)*(1-fee)/ps, k=Math.max(0,(qs*b-(1-qs))/b)/4;
+  $("kelly").textContent=k>0?money(k*bank)+" ("+pct(k,1)+")":"$0.00";
+  var vd=$("verdict");
+  if(ev>0.03){vd.className="verdict good";vd.textContent="Positive edge on "+side+": about "+(ev*100).toFixed(1)+"¢ per $1 after fees, if your inputs hold. Check volatility before sizing up."}
+  else if(ev>0){vd.className="verdict";vd.textContent="Edge on "+side+" is thin ("+(ev*100).toFixed(1)+"¢ per $1). Model error and slippage can erase it, so skipping is reasonable."}
+  else{vd.className="verdict bad";vd.textContent="No edge after fees. The market price looks fair or better than your estimate. Skip this one."}
+  var mults=[0.75,1,1.5],h="<tr><th>Fair chance of Yes if volatility is…</th>";
+  mults.forEach(function(x){h+="<th>"+(x*100)+"%</th>"});h+="</tr>";
+  [[m*0.5,"half the time left"],[m,"current time left"],[m*1.5,"1.5× the time left"]].forEach(function(r){
+    h+="<tr><td>"+r[1]+"</td>";
+    mults.forEach(function(x){var pr=0.5+(prob(S,K,r[0],v*x)-0.5)*sh;h+="<td>"+pct(pr)+"</td>"});
+    h+="</tr>"});
+  $("sens").innerHTML=h;
+}
+function readPaste(){
+  var t=$("paste").value,msg=$("pasteMsg");
+  if(!t.trim()){msg.textContent="";return}
+  var mt=t.match(/\d[\d,]*\.?\d*/);
+  var n=mt?parseFloat(mt[0].replace(/,/g,"")):NaN;
+  if(!(n>0)){msg.textContent="No price found. Paste a number such as 97250.50.";return}
+  $("spot").value=n;
+  msg.textContent="Current BTC price set to $"+n.toLocaleString(undefined,{maximumFractionDigits:2})+".";
+  calc();
+}
+$("paste").addEventListener("input",readPaste);
+var SOURCES=[
+  {name:"Coinbase Exchange",url:"https://api.exchange.coinbase.com/products/BTC-USD/ticker",get:function(j){return parseFloat(j.price)}},
+  {name:"Kraken",url:"https://api.kraken.com/0/public/Ticker?pair=XBTUSD",get:function(j){var k=Object.keys(j.result)[0];return parseFloat(j.result[k].c[0])}},
+  {name:"Gemini",url:"https://api.gemini.com/v1/pubticker/btcusd",get:function(j){return parseFloat(j.last)}},
+  {name:"Bitstamp",url:"https://www.bitstamp.net/api/v2/ticker/btcusd/",get:function(j){return parseFloat(j.last)}}
+];
+var manual={},inflight=false,good=0,kcache={},lastQ=-1,lastMk=null,resolveAt=0,volAt=0,volWin=0,timer=null,skew=0,skewAt=0,winEnd=0;
+function J(u){return fetch(u,{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json()})}
+function setF(id,v){if(!manual[id])$(id).value=v}
+function T(id,t){if((id==="liveMsg"||id==="autoMsg"||id==="mktMsg")&&!/unavailable|No price|Couldn|is off/.test(t))t="";$(id).textContent=t}
+function getSpot(){
+  return Promise.all(SOURCES.map(function(x){return J(x.url).then(function(j){var n=x.get(j);return n>0?{n:n,name:x.name}:null}).catch(function(){return null})})).then(function(a){
+    a=a.filter(Boolean);if(!a.length)throw new Error("none");
+    var avg=a.reduce(function(p,c){return p+c.n},0)/a.length;
+    return{n:avg,name:"Average of "+a.length+" exchanges"};
+  });
+}
+function getCandles(t0){
+  var e=Math.floor(Date.now()/1000);
+  return J("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60&start="+new Date((e-3600)*1000).toISOString()+"&end="+new Date(e*1000).toISOString()).then(function(c){
+    c.sort(function(a,b){return a[0]-b[0]});
+    var r=[],i,ss=0;for(i=1;i<c.length;i++)r.push(Math.log(c[i][4]/c[i-1][4]));
+    if(r.length<10)throw new Error("too few candles");
+    r.forEach(function(x){ss+=x*x});
+    var vol=Math.sqrt(ss/r.length)*Math.sqrt(525600)*100,open=null;
+    c.forEach(function(x){if(x[0]===t0-60)open=(x[1]+x[2]+x[3]+x[4])/4});
+    return{vol:vol,open:open,n:r.length};
+  });
+}
+var KB=["https://external-api.kalshi.com/trade-api/v2","https://api.elections.kalshi.com/trade-api/v2"];
+function kget(p,i){i=i||0;if(i>=KB.length)return Promise.reject(new Error("blocked"));return J(KB[i]+p).catch(function(){return kget(p,i+1)})}
+function dl(m,k){var v=m[k+"_dollars"];return v!=null?parseFloat(v):parseFloat(m[k])/100}
+function getAsk(){
+  return kget("/markets?series_ticker=KXBTC15M&status=open&limit=20").then(function(d){
+    var now=Date.now()/1000,ms=(d.markets||[]).filter(function(m){return Date.parse(m.close_time)/1000>now}).sort(function(x,y){return Date.parse(x.close_time)-Date.parse(y.close_time)});
+    if(!ms.length)throw new Error("no open market");
+    var m=ms[0],ask=dl(m,"yes_ask"),bid=dl(m,"yes_bid");
+    if(!(ask>0))throw new Error("no ask");
+    kcache={tk:m.ticker,close:Date.parse(m.close_time)/1000};
+    lastMk={mid:bid>0?(ask+bid)/2:ask};
+    return{ask:ask*100,bid:bid>0?bid*100:null,tk:m.ticker};
+  });
+}
+var LOG=[];try{LOG=JSON.parse(localStorage.getItem("btcfv_log")||"[]")}catch(e){}
+function saveLog(){try{localStorage.setItem("btcfv_log",JSON.stringify(LOG.slice(-3000)))}catch(e){}}
+function logTick(){
+  if(!kcache.tk||!(lastQ>=0)||!lastMk)return;
+  var m=(winEnd-(Date.now()/1000+skew))/60;
+  [10,5,2].forEach(function(cp){
+    if(m<=cp&&m>cp-1.5&&!LOG.some(function(e){return e.tk===kcache.tk&&e.cp===cp})){
+      LOG.push({tk:kcache.tk,cp:cp,q:lastQ,p:lastMk.mid,end:winEnd,res:null});saveLog();score();
+    }});
+}
+function resolveLog(){
+  var now=Date.now()/1000,seen={},n=0;
+  LOG.forEach(function(e){
+    if(e.res!==null||now<e.end+60||seen[e.tk]||n>=3)return;
+    seen[e.tk]=1;n++;
+    kget("/markets/"+e.tk).then(function(d){var r=d.market&&d.market.result;
+      if(r==="yes"||r==="no"){LOG.forEach(function(x){if(x.tk===e.tk)x.res=r==="yes"?1:0});saveLog();score()}}).catch(function(){});
+  });
+}
+function score(){
+  var h="<tr><th>Minutes left when logged</th><th>Windows</th><th>Model error</th><th>Market error</th><th>Model right</th><th>Market right</th></tr>",head="";
+  [10,5,2].forEach(function(cp){
+    var a=LOG.filter(function(e){return e.cp===cp&&e.res!==null}),n=a.length;
+    if(!n){h+="<tr><td>"+cp+"</td><td>0</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>";return}
+    var bm=0,bk=0,hm=0,hk=0;
+    a.forEach(function(e){bm+=Math.pow(e.q-e.res,2);bk+=Math.pow(e.p-e.res,2);hm+=((e.q>=0.5?1:0)===e.res?1:0);hk+=((e.p>=0.5?1:0)===e.res?1:0)});
+    bm/=n;bk/=n;
+    h+="<tr><td>"+cp+"</td><td>"+n+"</td><td>"+bm.toFixed(3)+"</td><td>"+bk.toFixed(3)+"</td><td>"+(hm/n*100).toFixed(0)+"%</td><td>"+(hk/n*100).toFixed(0)+"%</td></tr>";
+    if(cp===5)head=n<100?"Only "+n+" scored windows at the 5-minute mark. Too early to say anything. Aim for 200 or more.":(bm<bk*0.99?"After "+n+" windows the model’s error is lower than the market’s, which would mean it adds information. Keep logging to confirm it isn’t luck.":"After "+n+" windows the model has not beaten the market’s own price, so no edge is shown yet.");
+  });
+  $("score").innerHTML=h;
+  $("scoreNote").textContent=(head||"Each window is logged at about 10, 5 and 2 minutes left, then scored once Kalshi’s result is in. Lower error is better, and the market’s error is the number to beat.")+" Logs stay on this device while the page is open and auto-fill is on.";
+}
+function tick(){
+  if(!$("live").checked)return;
+  var t=Date.now()/1000+skew,t0=Math.floor(t/900)*900;
+  winEnd=(kcache.close>t)?kcache.close:t0+900;
+  setF("mins",Math.max(0,(winEnd-t)/60).toFixed(2));
+  if(inflight){calc();return}
+  inflight=true;
+  var jobs=[
+    getSpot().then(function(r){setF("spot",r.n.toFixed(2));T("liveMsg",r.name+" BTC-USD $"+r.n.toLocaleString(undefined,{maximumFractionDigits:2})+" · window ends "+new Date(winEnd*1000).toLocaleTimeString()+" (clock offset "+(skew>=0?"+":"")+skew.toFixed(1)+"s)")})
+      .catch(function(){T("liveMsg","No price source reachable. Open this file from your Downloads folder in a regular browser, or paste a price.")}),
+    getAsk().then(function(r){setF("mkt",r.ask.toFixed(1));T("mktMsg",r.tk+" Yes: ask "+r.ask.toFixed(1)+"¢"+(r.bid!=null?", bid "+r.bid.toFixed(1)+"¢":""))})
+      .catch(function(e){T("mktMsg","Market price unavailable ("+(e.message||"blocked")+"). Type the market price yourself.")})
+  ];
+  if(Date.now()/1000-skewAt>60){skewAt=Date.now()/1000;
+    jobs.push(J("https://api.exchange.coinbase.com/time").then(function(x){skew=parseFloat(x.epoch)-Date.now()/1000}).catch(function(){}));}
+  if(t-volAt>30||volWin!==t0){
+    volAt=t;
+    jobs.push(getCandles(t0).then(function(r){
+      setF("vol",r.vol.toFixed(1));volWin=t0;
+      if(r.open!=null)setF("strike",r.open.toFixed(2));
+      else if(t-t0<90&&+$("spot").value>0)setF("strike",$("spot").value);
+      T("autoMsg","Volatility "+r.vol.toFixed(1)+"% from the last "+r.n+" one-minute moves · strike ≈ Coinbase average for the minute before "+new Date(t0*1000).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})+". Settlement uses CF Benchmarks’ BRTI, so overwrite the strike if you have the official figure.");
+    }).catch(function(){T("autoMsg","Couldn’t load recent candles. Enter volatility and strike yourself.")}));
+  }
+  Promise.all(jobs).then(function(){inflight=false;calc();logTick();var tn=Date.now()/1000;if(tn-resolveAt>20){resolveAt=tn;resolveLog()}});
+}
+function showManual(){
+  var k=Object.keys(manual).filter(function(x){return manual[x]});
+  T("manMsg",k.length?"You edited: "+k.join(", ")+". Those stay as you typed.":"");
+  $("resume").hidden=!k.length;
+}
+["spot","strike","mins","vol","mkt"].forEach(function(id){
+  $(id).addEventListener("input",function(e){if(e.isTrusted){manual[id]=true;showManual()}});
+});
+$("paste").addEventListener("input",function(){manual.spot=true;showManual()});
+$("resume").addEventListener("click",function(){manual={};showManual();volAt=0;tick()});
+["fee","tail","bank"].forEach(function(id){
+  try{var v=localStorage.getItem("btcfv_"+id);if(v!==null)$(id).value=v}catch(e){}
+  $(id).addEventListener("input",function(){try{localStorage.setItem("btcfv_"+id,$(id).value)}catch(e){}});
+});
+function liveToggle(){
+  clearInterval(timer);
+  if($("live").checked){tick();timer=setInterval(tick,1000)}
+  else T("liveMsg","Auto-fill is off.");
+}
+$("live").addEventListener("change",liveToggle);
+var GR=20;
+function gpt(a){var r=a*Math.PI/180;return[(100+80*Math.cos(r)).toFixed(1),(100-80*Math.sin(r)).toFixed(1)]}
+function gang(v){return 180-(v+GR)/(2*GR)*180}
+function buildGauge(){
+  var segs=[[-20,-8,"#58d08f"],[-8,-3,"#f2d14b"],[-3,3,"#6b6d74"],[3,8,"#f2d14b"],[8,20,"#58d08f"]],h="";
+  segs.forEach(function(g){var p=gpt(gang(g[0])),q=gpt(gang(g[1]));
+    h+='<path d="M'+p[0]+' '+p[1]+' A80 80 0 0 1 '+q[0]+' '+q[1]+'" fill="none" stroke="'+g[2]+'" stroke-width="14"/>'});
+  [-20,-10,0,10,20].forEach(function(v){var a=gang(v)*Math.PI/180,c=Math.cos(a),n=Math.sin(a);
+    h+='<line x1="'+(100+89*c).toFixed(1)+'" y1="'+(100-89*n).toFixed(1)+'" x2="'+(100+96*c).toFixed(1)+'" y2="'+(100-96*n).toFixed(1)+'" stroke="var(--muted)" stroke-width="1.5"/>'
+      +'<text x="'+(100+107*c).toFixed(1)+'" y="'+(100-107*n).toFixed(1)+'" dy=".35em" fill="var(--muted)" font-size="10" text-anchor="middle" font-family="system-ui,sans-serif">'+Math.abs(v)+'%</text>';
+  });
+  h+='<text x="14" y="120" fill="var(--muted)" font-size="11" font-family="system-ui,sans-serif">No</text>'
+   +'<text x="186" y="120" fill="var(--muted)" font-size="11" text-anchor="end" font-family="system-ui,sans-serif">Yes</text>'
+   +'<g id="needle" transform="rotate(0 100 100)"><line x1="100" y1="100" x2="100" y2="34" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/></g>'
+   +'<circle cx="100" cy="100" r="7" fill="var(--ink)"/>';
+  $("gauge").innerHTML=h;
+}
+function setGauge(v){
+  var c=Math.max(-GR,Math.min(GR,v));
+  $("needle").setAttribute("transform","rotate("+(c/GR*90).toFixed(1)+" 100 100)");
+  var a=Math.abs(v);
+  $("gaugeTxt").textContent=a<0.5?"Priced about right":(v>0?"Yes":"No")+" looks underpriced by "+a.toFixed(1)+" points (before fees)";
+}
+buildGauge();
+function exportLog(){
+  if(!LOG.length){T("logMsg","Nothing to export yet.");return}
+  var rows=["ticker,minutes_left,model_prob,market_prob,window_end_unix,result"];
+  LOG.forEach(function(e){rows.push([e.tk,e.cp,e.q.toFixed(4),e.p.toFixed(4),Math.round(e.end),e.res===null?"":e.res].join(","))});
+  var blob=new Blob([rows.join("\n")+"\n"],{type:"text/csv"}),a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);a.download="btc-fair-value-log-"+new Date().toISOString().slice(0,10)+".csv";
+  document.body.appendChild(a);a.click();document.body.removeChild(a);
+  setTimeout(function(){URL.revokeObjectURL(a.href)},1000);
+  T("logMsg","Exported "+LOG.length+" entries.");
+}
+function importLog(text){
+  var added=0,updated=0,skipped=0,idx={};
+  LOG.forEach(function(e){idx[e.tk+"|"+e.cp]=e});
+  text.split(/\r?\n/).forEach(function(line,i){
+    line=line.trim();if(!line||(i===0&&/ticker/i.test(line)))return;
+    var f=line.split(","),cp=parseInt(f[1],10),q=parseFloat(f[2]),p=parseFloat(f[3]),end=parseFloat(f[4]),r=(f[5]||"").trim();
+    var res=r===""?null:(r==="1"?1:(r==="0"?0:undefined));
+    if(!f[0]||[10,5,2].indexOf(cp)<0||!(q>=0&&q<=1)||!(p>=0&&p<=1)||!(end>0)||res===undefined){skipped++;return}
+    var k=f[0]+"|"+cp,ex=idx[k];
+    if(ex){if(ex.res===null&&res!==null){ex.res=res;updated++}else skipped++}
+    else{var e={tk:f[0],cp:cp,q:q,p:p,end:end,res:res};LOG.push(e);idx[k]=e;added++}
+  });
+  LOG.sort(function(a,b){return a.end-b.end});
+  saveLog();score();
+  T("logMsg","Imported "+added+" new entries, updated "+updated+", skipped "+skipped+" (duplicates or invalid lines).");
+}
+$("exportLog").addEventListener("click",exportLog);
+$("importLog").addEventListener("click",function(){$("importFile").click()});
+$("importFile").addEventListener("change",function(){
+  var f=this.files[0],inp=this;if(!f)return;
+  var rd=new FileReader();
+  rd.onload=function(){importLog(String(rd.result));inp.value=""};
+  rd.onerror=function(){T("logMsg","Couldn’t read that file.")};
+  rd.readAsText(f);
+});
+$("clearLog").addEventListener("click",function(){LOG=[];saveLog();score()});
+score();
+document.querySelectorAll("input,select").forEach(function(e){e.addEventListener("input",calc)});
+calc();
+liveToggle();
+</script>
+</body>
+</html>

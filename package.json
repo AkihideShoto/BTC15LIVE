@@ -1,0 +1,22 @@
+{
+  "name": "btc-fair-value",
+  "version": "1.0.0",
+  "description": "BTC 15-minute fair value calculator",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "latest",
+    "electron-builder": "latest"
+  },
+  "build": {
+    "appId": "com.local.btcfairvalue",
+    "productName": "BTC Fair Value",
+    "files": ["main.js", "index.html", "package.json"],
+    "win": { "target": "portable" },
+    "mac": { "target": "dmg" },
+    "linux": { "target": "AppImage" }
+  }
+}
